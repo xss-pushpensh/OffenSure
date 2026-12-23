@@ -24,7 +24,7 @@ def classify_asan_output(text: str) -> dict:
 
 def _function_from_output(output: str):
     for line in output.splitlines():
-        match = re.search(r"#\\d+\\s+0x[0-9a-fA-F]+\\s+in\\s+([^ (]+)", line)
+        match = re.search(r"#\d+\s+0x[0-9a-fA-F]+\s+in\s+([^ (]+)", line)
         if match:
             return match.group(1)
     return None

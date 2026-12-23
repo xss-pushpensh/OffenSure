@@ -27,7 +27,7 @@ $SUDO apt-get install -y \
   make \
   build-essential
 
-PROJECT_DIR="$(cd -- "$(dirname -- -- "$0")" && pwd)"
+PROJECT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 cd "$PROJECT_DIR"
 
 echo "[2/4] Creating Python virtual environment..."

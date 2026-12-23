@@ -12,19 +12,44 @@ optional Linux eBPF runtime probes, risk scoring, and HTML/JSON/SARIF reporting.
 
 ## Requirements
 
-- Linux (recommended; eBPF runtime probing is Linux-specific)
+- Kali Linux / Debian-based Linux (the automated installer uses `apt-get`)
 - Python 3.10+
 - Clang/LLVM with libFuzzer and AddressSanitizer support
 - GNU binutils (`objdump`, `nm`, `ar`)
 - Optional: `bpftrace` and suitable privileges for runtime probes
 
-## Install
+## Install on Kali Linux
+
+Clone the repository, enter it, and run the installer:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[test]"
+git clone https://github.com/xss-pushpensh/OffenSure.git
+cd OffenSure
+chmod +x install.sh
+./install.sh
 ```
+
+The installer installs the required Kali/Debian system packages, creates
+`.venv`, installs Python dependencies from `requirements.txt`, and installs
+OffenSure in editable mode. It uses `sudo` when run as a normal user.
+
+Activate the environment in each new terminal:
+
+```bash
+source .venv/bin/activate
+```
+
+To install only the Python dependencies manually (after system prerequisites
+are already installed):
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip install -e .
+```
+
+## Quick start
 
 Build the included demonstration target:
 
@@ -32,18 +57,10 @@ Build the included demonstration target:
 make -C targets/example_lib clean all
 ```
 
-## Quick start
+Check the CLI and run the combined workflow:
 
 ```bash
 offensure --help
-offensure fuzz --target-dir targets/example_lib --header example_lib.h --fuzz-time 10 --output reports
-offensure triage --binary reports/fuzz_libfuzzer --artifacts reports/artifacts --output reports
-offensure score --triage-json reports/triage.json --binary reports/fuzz_libfuzzer --policy-file policies/default.yaml --output reports
-```
-
-Or run the combined workflow:
-
-```bash
 offensure pipeline --target-dir targets/example_lib --header example_lib.h --fuzz-time 10 --output reports --policy-file policies/default.yaml
 ```
 
@@ -51,6 +68,14 @@ The demonstration target intentionally contains memory-safety bugs. A policy
 failure (CLI exit code 2) is therefore an expected security-gate result when
 the fuzzer finds and triages a finding; it does not mean report generation
 failed. Review generated files under `reports/`.
+
+## Individual workflow commands
+
+```bash
+offensure fuzz --target-dir targets/example_lib --header example_lib.h --fuzz-time 10 --output reports
+offensure triage --binary reports/fuzz_libfuzzer --artifacts reports/artifacts --output reports
+offensure score --triage-json reports/triage.json --binary reports/fuzz_libfuzzer --policy-file policies/default.yaml --output reports
+```
 
 ## Crash replay
 

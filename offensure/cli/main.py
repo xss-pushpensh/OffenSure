@@ -19,7 +19,6 @@ from offensure.report.generate import render_html, render_json, render_sarif
 app = typer.Typer(help="OffenSure — Offensive Product Security Platform")
 console = Console()
 
-
 @app.command()
 def fuzz(
     target_dir: str = typer.Option(..., help="Path to target library directory"),
@@ -42,12 +41,11 @@ def fuzz(
     crashes = collect_crashes(str(artifacts), max_crashes)
     (out / "fuzzer.stdout.txt").write_text(stdout, encoding="utf-8")
     (out / "fuzzer.stderr.txt").write_text(stderr, encoding="utf-8")
-    (out / "crashes.txt").write_text("\n".join(crashes) + ("\n" if crashes else ""), encoding="utf-8")
+    (out / "crashes.txt").write_text("\\n".join(crashes) + ("\\n" if crashes else ""), encoding="utf-8")
     console.print(f"[green][+] Fuzzer exit code: {code}; collected crashes: {len(crashes)}[/]")
     if code != 0 and not crashes:
         console.print("[red]Fuzzer exited unsuccessfully without a saved crash artifact.[/]")
         raise typer.Exit(1)
-
 
 @app.command()
 def triage(
@@ -59,7 +57,8 @@ def triage(
     """Triage saved crash artifacts."""
     crash_files = collect_crashes(artifacts, max_crashes)
     results = triage_all(binary, artifacts)
-    results = [item for item in results if item["crash_file"] in set(crash_files)]
+    selected = set(crash_files)
+    results = [item for item in results if item["crash_file"] in selected]
     out = Path(output).resolve()
     out.mkdir(parents=True, exist_ok=True)
     (out / "triage.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
@@ -70,7 +69,6 @@ def triage(
         table.add_row(Path(item["crash_file"]).name, item["type"], item["cwe"],
                       item["severity"], str(item["cvss"]))
     console.print(table)
-
 
 @app.command()
 def reach(
@@ -86,7 +84,6 @@ def reach(
         console.print(f"[green][+] Not reached during {duration}s observation window[/]")
     else:
         console.print(f"[yellow][!] Runtime reachability UNKNOWN ({result['status']}): {result['error']}[/]")
-
 
 @app.command()
 def score(
@@ -131,7 +128,6 @@ def score(
     if not result["pass"]:
         raise typer.Exit(2)
 
-
 @app.command()
 def patch(cwe: str = typer.Option(..., help="CWE to patch")):
     """Show a reviewed patch suggestion (never apply automatically)."""
@@ -141,7 +137,6 @@ def patch(cwe: str = typer.Option(..., help="CWE to patch")):
     console.print(f"[bold]Description:[/] {suggestion['description']}")
     if suggestion["available"]:
         console.print(suggestion["diff"])
-
 
 @app.command()
 def pipeline(
@@ -166,8 +161,8 @@ def pipeline(
     binary, artifacts = out / "fuzz_libfuzzer", out / "artifacts"
     triage(str(binary), str(artifacts), output, max_crashes)
     console.rule("[bold cyan]3. SCORE + REPORT + GATE")
-    score(str(out / "triage.json"), str(binary), policy_file, output, runtime_probe)
-
+    score(str(out / "triage.json"), str(binary), policy_file, output,
+          runtime_probe=runtime_probe, probe_duration=5)
 
 if __name__ == "__main__":
     app()

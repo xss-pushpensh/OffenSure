@@ -3,7 +3,6 @@ import re
 import subprocess
 from pathlib import Path
 
-# Order matters: specific sanitizer reports must win over generic SIGSEGV matches.
 CRASH_PATTERNS = [
     (r"stack-buffer-overflow", "Stack Buffer Overflow", "CWE-121", "Critical", 9.8),
     (r"heap-buffer-overflow", "Heap Buffer Overflow", "CWE-122", "Critical", 9.8),
@@ -25,33 +24,47 @@ def classify_asan_output(text: str) -> dict:
 
 def _function_from_output(output: str):
     for line in output.splitlines():
-        match = re.search(r"#\d+\s+0x[0-9a-fA-F]+\s+in\s+([^ (]+)", line)
+        match = re.search(r"#\\d+\\s+0x[0-9a-fA-F]+\\s+in\\s+([^ (]+)", line)
         if match:
             return match.group(1)
     return None
 
 def triage_crash(binary: str, crash_file: str, timeout: int = 20) -> dict:
+    """Replay one libFuzzer artifact once; never start an unbounded fuzz session."""
+    executable, artifact = Path(binary), Path(crash_file)
+    if not executable.is_file():
+        raise FileNotFoundError(f"Fuzzing binary does not exist: {executable}")
+    if not artifact.is_file():
+        raise FileNotFoundError(f"Crash artifact does not exist: {artifact}")
+    if timeout <= 0:
+        raise ValueError("timeout must be positive")
     try:
-        r = subprocess.run([binary, crash_file], capture_output=True, text=True,
-                           timeout=timeout, check=False)
-        output = (r.stdout or "") + (r.stderr or "")
+        result = subprocess.run(
+            [str(executable), "-runs=1", str(artifact)],
+            capture_output=True, text=True, timeout=timeout, check=False,
+        )
+        output = (result.stdout or "") + (result.stderr or "")
         info = classify_asan_output(output)
-        # A signal/abnormal exit without a sanitizer message is still a crash.
-        if info["cwe"] == "CWE-000" and r.returncode < 0:
+        if info["cwe"] == "CWE-000" and result.returncode < 0:
             info = {"type": "Process Crash", "cwe": "CWE-476", "severity": "Medium",
-                    "cvss": 5.5, "raw": f"returncode={r.returncode}"}
-        info.update({"crash_file": crash_file, "output": output[-4000:],
-                     "returncode": r.returncode, "function": _function_from_output(output)})
+                    "cvss": 5.5, "raw": f"returncode={result.returncode}"}
+        info.update({"crash_file": str(artifact), "output": output[-4000:],
+                     "returncode": result.returncode, "function": _function_from_output(output)})
         return info
     except subprocess.TimeoutExpired as exc:
-        output = ((exc.stdout or "") + (exc.stderr or "")) if isinstance(exc.stdout, str) else ""
-        return {"crash_file": crash_file, "type": "Timeout", "cwe": "CWE-400",
+        output = exc.stdout or ""
+        if isinstance(output, bytes):
+            output = output.decode("utf-8", errors="replace")
+        stderr = exc.stderr or ""
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", errors="replace")
+        return {"crash_file": str(artifact), "type": "Timeout", "cwe": "CWE-400",
                 "severity": "Low", "cvss": 3.1, "raw": "timeout",
-                "output": output[-4000:], "returncode": None, "function": None}
+                "output": (output + stderr)[-4000:], "returncode": None, "function": None}
 
 def triage_all(binary: str, artifact_dir: str) -> list:
     root = Path(artifact_dir)
     if not root.is_dir():
         raise FileNotFoundError(f"Artifacts directory does not exist: {root}")
-    crashes = sorted(set(root.glob("crash-*")) | set(root.glob("leak-*")))
+    crashes = sorted({*root.glob("crash-*"), *root.glob("leak-*")})
     return [triage_crash(binary, str(crash)) for crash in crashes if crash.is_file()]

@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Native build products
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+
+# Generated fuzzing data and reports
+reports/
+corpus/
+artifacts/
+*.profraw
+*.profdata
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/

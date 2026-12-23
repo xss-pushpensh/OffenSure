@@ -20,7 +20,7 @@ jobs:
           sudo apt-get install -y clang llvm lld binutils make
       - name: Install Python package and test dependencies
         run: python -m pip install -e ".[test]"
-      - name: Run unit tests
+      - name: Run unit and regression tests
         run: python -m pytest -q
       - name: Validate CLI
         run: offensure --help
@@ -31,3 +31,22 @@ jobs:
           offensure fuzz --target-dir targets/example_lib --header example_lib.h --fuzz-time 5 --output "$RUNNER_TEMP/offensure-smoke"
           test -x "$RUNNER_TEMP/offensure-smoke/fuzz_libfuzzer"
           test -f "$RUNNER_TEMP/offensure-smoke/fuzzer.stdout.txt"
+          test -f "$RUNNER_TEMP/offensure-smoke/crashes.txt"
+      - name: Exercise full pipeline and report generation
+        shell: bash
+        run: |
+          set +e
+          offensure pipeline --target-dir targets/example_lib --header example_lib.h \
+            --fuzz-time 5 --output "$RUNNER_TEMP/offensure-pipeline"
+          status=$?
+          set -e
+          # Exit 2 is the expected policy-gate failure for the intentionally
+          # vulnerable demo. Other non-zero statuses indicate pipeline errors.
+          if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
+            echo "Pipeline failed unexpectedly with exit code $status"
+            exit "$status"
+          fi
+          test -f "$RUNNER_TEMP/offensure-pipeline/triage.json"
+          test -f "$RUNNER_TEMP/offensure-pipeline/report.json"
+          test -f "$RUNNER_TEMP/offensure-pipeline/report.html"
+          test -f "$RUNNER_TEMP/offensure-pipeline/report.sarif"

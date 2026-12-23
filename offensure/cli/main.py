@@ -19,6 +19,12 @@ from offensure.report.generate import render_html, render_json, render_sarif
 app = typer.Typer(help="OffenSure — Offensive Product Security Platform")
 console = Console()
 
+
+def _write_crash_list(path: Path, crashes: list[str]) -> None:
+    """Write one artifact path per line (portable UTF-8 text)."""
+    path.write_text("\n".join(crashes) + ("\n" if crashes else ""), encoding="utf-8")
+
+
 @app.command()
 def fuzz(
     target_dir: str = typer.Option(..., help="Path to target library directory"),
@@ -41,11 +47,12 @@ def fuzz(
     crashes = collect_crashes(str(artifacts), max_crashes)
     (out / "fuzzer.stdout.txt").write_text(stdout, encoding="utf-8")
     (out / "fuzzer.stderr.txt").write_text(stderr, encoding="utf-8")
-    (out / "crashes.txt").write_text("\\n".join(crashes) + ("\\n" if crashes else ""), encoding="utf-8")
+    _write_crash_list(out / "crashes.txt", crashes)
     console.print(f"[green][+] Fuzzer exit code: {code}; collected crashes: {len(crashes)}[/]")
     if code != 0 and not crashes:
         console.print("[red]Fuzzer exited unsuccessfully without a saved crash artifact.[/]")
         raise typer.Exit(1)
+
 
 @app.command()
 def triage(
@@ -70,6 +77,7 @@ def triage(
                       item["severity"], str(item["cvss"]))
     console.print(table)
 
+
 @app.command()
 def reach(
     binary: str = typer.Option(..., help="Path to binary"),
@@ -84,6 +92,7 @@ def reach(
         console.print(f"[green][+] Not reached during {duration}s observation window[/]")
     else:
         console.print(f"[yellow][!] Runtime reachability UNKNOWN ({result['status']}): {result['error']}[/]")
+
 
 @app.command()
 def score(
@@ -128,6 +137,7 @@ def score(
     if not result["pass"]:
         raise typer.Exit(2)
 
+
 @app.command()
 def patch(cwe: str = typer.Option(..., help="CWE to patch")):
     """Show a reviewed patch suggestion (never apply automatically)."""
@@ -137,6 +147,7 @@ def patch(cwe: str = typer.Option(..., help="CWE to patch")):
     console.print(f"[bold]Description:[/] {suggestion['description']}")
     if suggestion["available"]:
         console.print(suggestion["diff"])
+
 
 @app.command()
 def pipeline(
@@ -163,6 +174,7 @@ def pipeline(
     console.rule("[bold cyan]3. SCORE + REPORT + GATE")
     score(str(out / "triage.json"), str(binary), policy_file, output,
           runtime_probe=runtime_probe, probe_duration=5)
+
 
 if __name__ == "__main__":
     app()

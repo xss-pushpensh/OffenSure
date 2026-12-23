@@ -6,9 +6,9 @@ optional Linux eBPF runtime probes, risk scoring, and HTML/JSON/SARIF reporting.
 
 > **Status:** research/portfolio project. It is not a replacement for a mature
 > SAST/DAST platform or a security review. Static reachability is based on
-> disassembly and can miss indirect calls, stripped symbols, inlining, and
-> compiler-specific behavior. A negative runtime probe means only that a
-> function was not observed during the probe window.
+> disassembly and can miss indirect calls, stripped symbols, inlining, tail calls,
+> and compiler-specific behavior. A negative runtime probe means only that a
+> function was not observed during the configured observation window.
 
 ## Requirements
 
@@ -16,7 +16,8 @@ optional Linux eBPF runtime probes, risk scoring, and HTML/JSON/SARIF reporting.
 - Python 3.10+
 - Clang/LLVM with libFuzzer and AddressSanitizer support
 - GNU binutils (`objdump`, `nm`, `ar`)
-- Optional: `bpftrace` and suitable privileges for runtime probes
+- Optional: `bpftrace`, `sudo` configured for non-interactive access, and
+  suitable kernel capabilities/privileges for runtime probes
 
 ## Install
 
@@ -56,19 +57,23 @@ failed. Review generated files under `reports/`.
 
 Triage replays each artifact with libFuzzer's bounded `-runs=1` mode. It does
 not start a new open-ended fuzzing session. The replay timeout is also bounded.
+The `crashes.txt` manifest contains one artifact path per line.
 
 ## Runtime reachability
 
-Runtime probing is opt-in because it invokes `bpftrace` and may require
-privileged access:
+Runtime probing is opt-in because it invokes `bpftrace` and requires suitable
+Linux privileges:
 
 ```bash
 sudo -E offensure reach --binary reports/fuzz_libfuzzer --function target_entry --duration 5
 ```
 
+OffenSure uses non-interactive sudo for probes, so a missing authorization or
+permission failure is reported as **unknown**, not as unreachable. The probe
+observes for the requested duration and then requests a clean bpftrace shutdown.
+Only a completed observation window can produce `reachable: true/false`.
 Use `--runtime-probe` with `score` or `pipeline` only on a supported Linux
-host. If probe setup fails, OffenSure records runtime reachability as unknown;
-it must not interpret probe failure as proof that code is unreachable.
+host. A negative result is observational evidence, not proof of unreachability.
 
 ## Development and CI
 
@@ -76,16 +81,18 @@ it must not interpret probe failure as proof that code is unreachable.
 python -m pytest -q
 ```
 
-GitHub Actions runs unit tests, validates the CLI, builds the example target,
-and performs a short bounded fuzz smoke test. eBPF behavior is not exercised
-on standard hosted runners.
+GitHub Actions runs unit/regression tests, validates the CLI, builds the example
+target, performs a bounded fuzz smoke test, and exercises the full pipeline
+through report generation. eBPF behavior still requires validation on a
+dedicated Linux host with the required kernel support and privileges.
 
 ## Current limitations
 
 - The harness generator currently targets the example library's
   `target_entry(const uint8_t *, size_t)` interface.
 - The native build helper expects `libexample.a` in the target directory.
-- Static call-graph analysis is an approximation, not whole-program proof.
+- Static call-graph analysis is an approximation based on disassembly; indirect
+  calls and optimized/stripped binaries can produce incomplete results.
 - Runtime reachability is observational and depends on kernel, permissions,
-  symbols, and bpftrace availability.
+  symbols, and bpftrace availability. Probe failures remain unknown.
 - The bundled vulnerable target is for local testing only; do not deploy it.
